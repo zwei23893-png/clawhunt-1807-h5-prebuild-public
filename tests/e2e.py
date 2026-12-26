@@ -20,6 +20,21 @@ def wait_screen(page, text):
     page.get_by_text(text, exact=False).first.wait_for(timeout=8000)
 
 
+def check_150_all_widths(page, screen):
+    """150% root font: all 375/390/414 widths must not overflow; save a screenshot each."""
+    for width in (375, 390, 414):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.evaluate("document.documentElement.style.fontSize='24px'")
+        page.wait_for_timeout(150)
+        overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+        assert not overflow, f"{screen} horizontal overflow at {width}px with 150% font"
+        page.screenshot(path=str(SHOTS / f"{screen}-150pct-{width}.png"), full_page=True)
+        page.evaluate("document.documentElement.style.fontSize='16px'")
+        page.wait_for_timeout(50)
+    page.set_viewport_size({"width": 390, "height": 844})
+    print(f"PASS 150% font: {screen} no overflow at 375/390/414")
+
+
 def main():
     results = []
     with sync_playwright() as p:
@@ -29,11 +44,7 @@ def main():
         page.goto(f"{BASE}/?source_channel=poster", wait_until="networkidle")
 
         banner_ok(page, "consent")
-        page.evaluate("document.documentElement.style.fontSize='24px'")
-        page.wait_for_timeout(200)
-        assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "consent overflow at 150%"
-        page.screenshot(path=str(SHOTS / "consent-150pct-390.png"), full_page=True)
-        page.evaluate("document.documentElement.style.fontSize='16px'")
+        check_150_all_widths(page, "consent")
         assert page.locator("input[type=checkbox]").count() == 1
         assert page.get_by_role("button", name="同意并开始报名").is_disabled(), "start must be disabled before consent"
         print("PASS consent gate: start button disabled before checkbox")
@@ -45,6 +56,7 @@ def main():
             page.get_by_role("button", name="同意并开始报名").click()
         wait_screen(page, "报名对话")
         banner_ok(page, "chat")
+        check_150_all_widths(page, "chat")
         consent_payload = req_info.value.post_data_json
         assert consent_payload.get("accepted") is True
         assert consent_payload.get("consent_version") == "v1" and consent_payload.get("consent_at")
@@ -79,33 +91,20 @@ def main():
         page.get_by_role("button", name="查看站点 / 预约").click()
         wait_screen(page, "选择站点和时段")
         banner_ok(page, "stations")
-        page.evaluate("document.documentElement.style.fontSize='24px'")
-        page.wait_for_timeout(200)
-        assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "stations overflow at 150%"
-        page.screenshot(path=str(SHOTS / "stations-150pct-390.png"), full_page=True)
-        page.evaluate("document.documentElement.style.fontSize='16px'")
+        check_150_all_widths(page, "stations")
         page.locator('input[name="station"]').first.check()
         page.get_by_role("button", name="09:00").click()
         page.get_by_role("button", name="确认预约").click()
         wait_screen(page, "预约成功")
         banner_ok(page, "result")
-        page.evaluate("document.documentElement.style.fontSize='24px'")
-        page.wait_for_timeout(200)
-        assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "result overflow at 150%"
-        page.screenshot(path=str(SHOTS / "result-150pct-390.png"), full_page=True)
-        page.evaluate("document.documentElement.style.fontSize='16px'")
+        check_150_all_widths(page, "result")
         assert "高新站" in page.locator("main").inner_text()
         print("PASS station selection -> booking -> result page")
 
         page.get_by_role("button", name="个人信息").click()
         wait_screen(page, "我的信息")
         banner_ok(page, "self-service")
-        page.evaluate("document.documentElement.style.fontSize='24px'")
-        page.wait_for_timeout(200)
-        assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), "self-service overflow at 150%"
-        page.screenshot(path=str(SHOTS / "self-150pct-390.png"), full_page=True)
-        page.evaluate("document.documentElement.style.fontSize='16px'")
-        print("PASS 150% font: stations, result and self-service have no horizontal overflow")
+        check_150_all_widths(page, "self")
         page.locator(".form-grid input").first.fill("李四")
         page.get_by_role("button", name="保存更正").click()
         wait_screen(page, "已保存更正")
